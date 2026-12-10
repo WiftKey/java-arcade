@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111018" />
+    <title>Java Аркада — эмулятор Java ME для запуска JAR-игр в браузере</title>
+    <link rel="canonical" href="https://wiftkey.github.io/java-arcade/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:url" content="https://wiftkey.github.io/java-arcade/" />
+    <meta property="og:title" content="Java Аркада — мобильные Java-игры в браузере" />
+    <meta property="og:description" content="Откройте свой JAR и играйте с клавиатуры или экранных кнопок. Эмулятор Java ME с локальной библиотекой и поддержкой MIDI." />
+    <meta
+      name="description"
+      content="Играйте в мобильные Java ME игры из JAR-файлов в браузере с клавиатурой или экранными кнопками."
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="arcade.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#player"
+          ><img src="icon.svg" width="27" height="32" alt="" /> Wiftkey
+          <span>/ Аркада</span></a
+        >
+        <nav><a href="#player">Плеер</a><a href="#library">Библиотека</a></nav>
+        <span class="local"><i></i>Локальный режим</span>
+      </div>
+    </header>
+    <main class="wrap" id="player">
+      <div class="heading">
+        <div>
+          <p class="eyebrow">ИГРОВАЯ СТУДИЯ</p>
+          <h1>Java <em>Аркада.</em></h1>
+        </div>
+        <button id="upload" class="primary">＋ Открыть JAR</button
+        ><input
+          id="file"
+          type="file"
+          accept=".jar,application/java-archive"
+          hidden
+        />
+      </div>
+      <div class="layout">
+        <div class="left">
+          <section class="panel">
+            <div class="panel-head">
+              <h2><i class="monitor"></i> Игровой экран</h2>
+              <div class="screen-options">
+                <label class="sr" for="size">Разрешение телефона</label
+                ><select id="size">
+                  <option value="240x320">240 × 320</option>
+                  <option value="176x220">176 × 220</option>
+                  <option value="128x160">128 × 160</option>
+                  <option value="320x240">320 × 240</option>
+                  <option value="360x640">360 × 640</option></select
+                ><button
+                  id="full"
+                  title="Полный экран"
+                  aria-label="Полный экран"
+                >
+                  ⛶
+                </button>
+              </div>
+            </div>
+            <div id="stage" tabindex="0" aria-label="Игровая область">
+              <div class="scan"></div>
+              <div id="surface"></div>
+              <div id="cover">
+                <canvas
+                  id="crystal"
+                  width="280"
+                  height="160"
+                  aria-hidden="true"
+                ></canvas>
+                <h3 id="title">Откройте игру</h3>
+                <span id="vendor">Перетащите JAR на страницу · до 32 МБ</span
+                ><button class="primary" id="launch">Выбрать JAR</button>
+              </div>
+              <div id="overlay" hidden>
+                <strong id="overlayTitle"></strong
+                ><button id="resume" class="primary" hidden>Продолжить</button>
+              </div>
+            </div>
+            <div class="transport">
+              <span class="state"
+                ><i></i
+                ><span id="state" role="status">Готова к запуску</span></span
+              >
+              <div>
+                <button id="pause" disabled>Пауза</button
+                ><button id="stop" disabled>Завершить</button>
+              </div>
+            </div>
+          </section>
+          <section id="library" class="panel">
+            <div class="panel-head">
+              <h2>Библиотека игр</h2>
+              <span class="mono" id="count"></span>
+            </div>
+            <div id="games"></div>
+          </section>
+        </div>
+        <aside class="panel controls">
+          <div class="panel-head">
+            <h2>Управление</h2>
+            <span class="mono">JAVA ME</span>
+          </div>
+          <div class="pad-wrap">
+            <div class="pad" aria-label="Джойстик телефона">
+              <button class="soft lsoft" data-key="-6">Меню</button
+              ><button class="up" aria-label="Вверх" data-key="-1">▴</button
+              ><button class="soft rsoft" data-key="-7">Назад</button
+              ><button aria-label="Влево" data-key="-3">◂</button
+              ><button class="ok" data-key="-5">OK</button
+              ><button aria-label="Вправо" data-key="-4">▸</button
+              ><button class="down" aria-label="Вниз" data-key="-2">▾</button>
+            </div>
+          </div>
+          <div class="map">
+            <h3>Клавиатура</h3>
+            <div><span>Движение</span><b>W A S D / ↑ ↓ ← →</b></div>
+            <div><span>Действие</span><b>Enter / Пробел</b></div>
+            <div><span>Софт-клавиши</span><b>Q / E</b></div>
+            <div><span>Пауза</span><b>P</b></div>
+          </div>
+          <details>
+            <summary>Цифровая клавиатура</summary>
+            <div id="numbers"></div>
+            <p>Клавиши 0–9 соответствуют цифрам телефона.</p>
+          </details>
+        </aside>
+      </div>
+      <p id="notice" role="status"></p>
+    </main>
+    <script src="vendor/j2me.js"></script>
+    <script src="arcade.js"></script>
+  </body>
+</html>

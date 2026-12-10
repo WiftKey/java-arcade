@@ -1,0 +1,5 @@
+*.jar
+*.jad
+*.zip
+diamond-local.js
+node_modules/
