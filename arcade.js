@@ -168,7 +168,7 @@ async function launch() {
       const script = doc.createElement("script");
       script.onload = resolve;
       script.onerror = reject;
-      script.src = new URL("vendor/j2me.js", document.baseURI).href;
+      script.src = new URL("vendor/j2me.js?v=2", document.baseURI).href;
       doc.head.append(script);
     });
     const api = frame.contentWindow.JavaME;
@@ -236,6 +236,10 @@ async function openJar(file) {
     const bytes = await file.arrayBuffer(),
       game = describe(bytes, file.name);
     game.id = await JavaME.gameId(bytes);
+    if (game.id === (await localId)) {
+      select(builtIn);
+      return;
+    }
     if (games.has(game.id)) {
       select(games.get(game.id));
       return;
@@ -327,11 +331,24 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && player && !paused) togglePause();
 });
 drawGem();
+let builtIn;
+let localId = Promise.resolve(null);
+if (window.localGame) {
+  const bytes = Uint8Array.from(atob(window.localGame), (c) =>
+    c.charCodeAt(0),
+  ).buffer;
+  delete window.localGame;
+  builtIn = describe(bytes, "Diamond Rush.jar");
+  builtIn.id = "local";
+  games.set("local", builtIn);
+  select(builtIn);
+  localId = JavaME.gameId(bytes).catch(() => null);
+}
 refresh();
-JavaME.listGames()
-  .then((items) => {
+Promise.all([JavaME.listGames(), localId])
+  .then(([items, id]) => {
     for (const item of items)
-      if (!games.has(item.id)) games.set(item.id, item);
+      if (item.id !== id && !games.has(item.id)) games.set(item.id, item);
     if (!selected && games.size) select(games.values().next().value);
     refresh();
   })

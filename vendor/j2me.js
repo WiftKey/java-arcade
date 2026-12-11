@@ -5535,7 +5535,10 @@ var JavaME = (() => {
             if (meta === 81 && len.value === 3 && pos + 3 <= data.length) {
               const usPerQuarter = data[pos] << 16 | data[pos + 1] << 8 | data[pos + 2];
               const last = tempos[tempos.length - 1];
-              if (last.tick !== tick) tempos.push({ tick, usPerQuarter });
+              if (usPerQuarter > 0) {
+                if (last.tick === tick) last.usPerQuarter = usPerQuarter;
+                else tempos.push({ tick, usPerQuarter });
+              }
             }
             pos += len.value;
             if (meta === 47) break;
@@ -5562,7 +5565,7 @@ var JavaME = (() => {
     notes.sort((a, b) => a.time - b.time);
     if (!notes.length) throw new Error("MIDI \u91CC\u6CA1\u6709\u97F3\u7B26\u4E8B\u4EF6");
     void declaredTracks;
-    return { notes, duration: Math.max(1, toSeconds(maxTick) + TAIL_SECONDS), division, trackCount, format };
+    return { notes, duration: toSeconds(maxTick) + TAIL_SECONDS, division, trackCount, format };
   }
   function makeTickConverter(tempos, division) {
     const segs = tempos.map((tp) => ({ tick: tp.tick, seconds: 0, rate: tp.usPerQuarter / (division * 1e6) }));
@@ -5704,7 +5707,7 @@ var JavaME = (() => {
     /** 混音之后的总输出节点（已带余量衰减），自测时量它才是真实电平。 */
     output = null;
     noiseBuffer = null;
-    current = null;
+    activeVoices = 0;
     unlocking = false;
     unlockedLogged = false;
     /** 拿（或建）AudioContext；浏览器不支持 WebAudio 时返回 null，全链路静默降级。 */
@@ -5718,7 +5721,7 @@ var JavaME = (() => {
       try {
         const ctx = new Ctor({ latencyHint: "interactive" });
         const master = ctx.createGain();
-        master.gain.value = 1;
+        master.gain.value = 0.85;
         const headroom = ctx.createGain();
         headroom.gain.value = 0.5;
         const comp = ctx.createDynamicsCompressor();
@@ -5809,6 +5812,7 @@ var JavaME = (() => {
     cycle = 0;
     loopCount = 1;
     onStopped;
+    onEnded;
     playing = false;
     closed = false;
     dropped = 0;
@@ -5871,9 +5875,7 @@ var JavaME = (() => {
         this.out.connect(this.engine.voiceBus);
       }
       this.applyGain();
-      if (this.engine.current && this.engine.current !== this) this.engine.current.stop();
-      this.engine.current = this;
-      this.anchor = ctx.currentTime + 0.08;
+      this.anchor = ctx.currentTime + 0.015;
       this.index = 0;
       this.cycle = 0;
       this.dropped = 0;
@@ -5893,7 +5895,6 @@ var JavaME = (() => {
       }
       this.silenceVoices();
       this.onStopped?.();
-      if (this.engine.current === this) this.engine.current = null;
       if (this.dropped > 0) {
         this.onLog?.(`\u590D\u97F3\u8D85\u9650\u4E22\u5F03 ${this.dropped} \u4E2A\u97F3\u7B26`);
         this.dropped = 0;
@@ -5923,7 +5924,10 @@ var JavaME = (() => {
         if (guard++ > 8192) break;
         if (this.index >= notes.length) {
           if (this.cycle + 1 >= totalPasses) {
-            if (ctx.currentTime >= this.anchor + totalPasses * duration) this.stop();
+            if (ctx.currentTime >= this.anchor + totalPasses * duration) {
+              this.stop();
+              this.onEnded?.();
+            }
             return;
           }
           this.cycle++;
@@ -5941,12 +5945,12 @@ var JavaME = (() => {
       const ctx = this.ctx;
       const out = this.out;
       if (!ctx || !out) return;
-      if (this.voices.size >= MAX_VOICES) {
+      if (this.engine.activeVoices >= MAX_VOICES) {
         this.dropped++;
         return;
       }
       const tb = timbreFor(ev);
-      const level = Math.pow(ev.velocity / 127, 1.35) * ev.volume * this.volumeScale;
+      const level = Math.pow(ev.velocity / 127, 1.35) * ev.volume;
       if (level < 4e-3) return;
       const mix = ctx.createGain();
       mix.gain.value = 1;
@@ -6027,6 +6031,7 @@ var JavaME = (() => {
       const stopAt = when + Math.max(ev.duration, tb.attack + tb.decay) + tb.release + 0.1;
       const voice = { amp, sources };
       this.voices.add(voice);
+      this.engine.activeVoices++;
       this.stats.scheduled++;
       if (this.voices.size > this.stats.peakVoices) this.stats.peakVoices = this.voices.size;
       for (const src of sources) {
@@ -6039,6 +6044,7 @@ var JavaME = (() => {
       if (last) {
         last.onended = () => {
           this.voices.delete(voice);
+          this.engine.activeVoices--;
           try {
             amp.disconnect();
             panner.disconnect();
@@ -6107,6 +6113,18 @@ var JavaME = (() => {
     self.n = peer2;
     if (midi) midi.onStopped = () => {
       if (peer2.state === STARTED) peer2.state = PREFETCHED;
+    };
+    if (midi) midi.onEnded = () => {
+      for (const listener of peer2.listeners ?? []) {
+        jvm.postEvent((t) => {
+          if (peer2.state === CLOSED || !peer2.listeners?.has(listener)) return false;
+          const method = jvm.findVirtual(listener.cls, "playerUpdate(Ljavax/microedition/media/Player;Ljava/lang/String;Ljava/lang/Object;)V");
+          if (!method) return false;
+          const position = newNativeObject(jvm, "java/lang/Long", BigInt(midi.durationMs) * 1000n);
+          jvm.pushCall(t, method, [listener, self, "endOfMedia", position]);
+          return true;
+        });
+      }
     };
     if (midi && !midi.error) peer2.volume = newNativeObject(jvm, "j2me/VolumeControlImpl", newVolumePeer(midi));
     return self;
@@ -6269,10 +6287,11 @@ var JavaME = (() => {
         const p = peerOf(self);
         return new JArray("[Ljavax/microedition/media/Control;", p.volume ? [p.volume] : []);
       },
-      // ---- 监听器：只保留注册，事件不派发 ----
-      "addPlayerListener(Ljavax/microedition/media/PlayerListener;)V": () => {
+      "addPlayerListener(Ljavax/microedition/media/PlayerListener;)V": (_t, [self, listener]) => {
+        if (listener) (peerOf(self).listeners ??= /* @__PURE__ */ new Set()).add(listener);
       },
-      "removePlayerListener(Ljavax/microedition/media/PlayerListener;)V": () => {
+      "removePlayerListener(Ljavax/microedition/media/PlayerListener;)V": (_t, [self, listener]) => {
+        peerOf(self).listeners?.delete(listener);
       },
       // ---- 音量：真实 API 在控制器上，这里也转发一份给老代码 ----
       "setVolume(I)V": (t, [self, level]) => {
